@@ -23,6 +23,8 @@ Two keys can hash to the same bucket: a **collision**. The two common resolution
 - **Chaining**: each bucket holds a small list of entries, and you scan that short list. Simple and what most languages historically used.
 - **Open addressing**: on collision, probe to the next slot by some rule. Better cache behavior, used by many modern implementations.
 
+The current state of the art is the **Swiss table** design, an open addressing scheme that keeps a small array of metadata bytes next to the slots and checks many of them at once with SIMD instructions. Rust's standard `HashMap` and Abseil's C++ maps use it, and Go switched its built-in `map` to Swiss tables in Go 1.24 (2025). You don't need to implement one. It's a good example of the theme in this file, though: same O(1) on paper, a lot faster in practice because of how it uses the cache.
+
 The **load factor** (entries divided by buckets) controls performance. As it climbs, collisions rise and operations slow toward O(n). So the map resizes (doubling the bucket count and rehashing everything) when it crosses a threshold. That resize is an occasional O(n) latency spike, which matters in real-time systems where a single slow operation is unacceptable. If you know the size ahead of time, pre-sizing the map avoids the resizes.
 
 Critical rules for keys:
@@ -87,6 +89,24 @@ A graph is nodes connected by edges, and once you see it, it's everywhere: socia
 
 Get the representation right and the algorithms (covered in the algorithms deep dive) fall out naturally. Get it wrong and you fight the structure the whole way.
 
+## Probabilistic structures: trading certainty for space
+
+At scale you often don't need an exact answer, and giving up a little accuracy buys you enormous savings in memory.
+
+- **Bloom filter**: answers "have I seen this?" with either "definitely not" or "probably yes," using a tiny fraction of the memory a hash set would need. Databases use them to skip disk reads for keys that aren't there, and caches use them to block lookups for keys that don't exist.
+- **HyperLogLog**: estimates how many distinct items you've seen (unique visitors, distinct IPs) within a couple percent, using a few kilobytes no matter how many items there are. Redis has it built in.
+- **Count-min sketch**: estimates how often each item appears in a stream, good for "top trending" and rate limiting by key.
+
+The thing to remember is which way each one can be wrong. A Bloom filter never gives a false negative, only false positives. If your use case can live with that error, these structures are close to magic.
+
+## Vector indexes: the newest structure in the toolbox
+
+With AI features everywhere, a lot of teams now store **embeddings**: lists of a few hundred or thousand numbers that represent the meaning of a piece of text, an image, or a product. The question you ask of them is "which stored vectors are closest to this one?" A hash map can't do that, and a B-tree can't either, because closeness in hundreds of dimensions doesn't sort.
+
+The answer is an **approximate nearest neighbor (ANN) index**. The one you'll meet most is **HNSW** (hierarchical navigable small world), a layered graph where search starts at a sparse top layer and zooms in. It's fast and accurate but memory hungry. **IVF** style indexes cluster the vectors first and only search the nearest clusters, trading some recall for less memory. Both are approximate on purpose: they'll occasionally miss the true nearest neighbor in exchange for answering in milliseconds instead of scanning everything.
+
+You probably won't build one. You will choose and tune one (in Postgres with pgvector, or a dedicated vector store), and knowing it's a graph or a set of clusters under the hood explains why it uses so much memory and why recall drops when you tune it for speed.
+
 ## The decision table
 
 | Need | Reach for | Why |
@@ -101,6 +121,9 @@ Get the representation right and the algorithms (covered in the algorithms deep 
 | Prefix / autocomplete | Trie | Shared-prefix queries |
 | Relationships, paths | Graph (adjacency list) | Models connections directly |
 | On-disk sorted lookup | B-tree | Minimizes disk reads |
+| "Seen it?" at huge scale | Bloom filter | Tiny memory, no false negatives |
+| Count distinct at huge scale | HyperLogLog | Fixed few KB, ~2% error |
+| "Most similar to this" | Vector index (HNSW, IVF) | Fast approximate nearest neighbor |
 
 ## The senior reflex
 

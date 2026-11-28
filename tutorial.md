@@ -2,6 +2,8 @@
 
 A practical run through the fundamentals that matter, written for people who already know how to ship software but want to sharpen the edges. This is not a beginner's course. You won't find an explanation of what a `for` loop is. Instead this is the stuff that tends to fade when you spend two years deep in one codebase and then suddenly need it again: in a design review, in an interview, or when a system falls over at 3am.
 
+Updated for 2026-2027. The fundamentals are the same, but most of us now write code alongside an AI assistant, and that changes where the effort goes. The assistant can write the code. You still have to know whether it's right. Each section below has a short note on what's changed.
+
 Read it front to back, or jump to whatever section you've gone rusty on.
 
 ## Table of Contents
@@ -33,6 +35,8 @@ You know the syntax. The refresher here is about the mental models that separate
 
 **Time and money are not floats.** Floating point can't represent `0.1` exactly, so `0.1 + 0.2` is not `0.3`. Use decimal types for currency and integer cents when you can. For time, store UTC, convert at the edges, and never assume a day is 24 hours (daylight saving will embarrass you). These two categories cause a disproportionate share of "impossible" bugs.
 
+**What's changed.** Python's free-threaded build (officially supported since 3.14) lets threads run truly in parallel, which will surface races the GIL used to hide. Java's virtual threads make blocking code cheap again. And AI generated code tends to get exactly these fundamentals wrong (floats for money, swallowed exceptions, shared mutable state) while looking perfectly clean, so read it with these traps in mind.
+
 **Quick gut check before you commit:**
 
 - Can this function be called twice with the same input and give the same output? If not, is that intentional?
@@ -54,6 +58,8 @@ The point of this section is not to memorize Big O tables. It's to develop the r
 **Heaps for "the top K" and scheduling.** A priority queue gives you the smallest or largest element in log time without sorting everything. Reach for it whenever you need a running minimum or maximum, a scheduler, or the K largest items from a stream. It's one of the most underused structures relative to how often it's the clean answer.
 
 **Graphs are everywhere once you see them.** Social networks, dependency resolution, routing, state machines. The decision that matters is the representation: adjacency list for sparse graphs (most of them), adjacency matrix when the graph is dense or you need constant time edge lookups. Get the representation right and the algorithms fall out naturally.
+
+**What's changed.** Vector indexes (HNSW and friends) are now a normal part of the toolbox, because AI features need "find the most similar item" lookups that neither hash maps nor trees can do. And probabilistic structures like Bloom filters and HyperLogLog are worth knowing whenever an approximate answer at huge scale beats an exact one.
 
 A rough cheat sheet for the common operations:
 
@@ -83,6 +89,8 @@ Most production code is not clever algorithms. But the thinking behind them is e
 
 **A note on greedy.** Greedy algorithms are seductive because they're simple, and wrong more often than you'd hope. They work when a locally optimal choice is provably globally optimal (interval scheduling, Huffman coding). When you reach for greedy, sanity check it against a small adversarial example before you trust it.
 
+**What's changed.** An assistant can write any of these patterns in seconds, so recognizing which pattern a problem needs matters more than remembering the code. Interviews are shifting too, with some companies allowing AI tools and grading how you use them. Either way, you're being graded on whether you can explain the approach and its complexity.
+
 ---
 
 ## 4. Databases
@@ -101,6 +109,8 @@ The refresher most senior engineers actually need, because ORMs let you go years
 
 **N+1 queries are the ORM tax.** You fetch a list of 100 orders, then loop and lazily load each one's customer, firing 101 queries. It looks fine in dev with three rows and melts in production. Watch for it, and load related data in one query (a join or an eager fetch) when you know you'll need it.
 
+**What's changed.** PostgreSQL 18 added skip scan, so a composite index can sometimes help a query on its second column, but only when the first column has few distinct values. Prefer UUIDv7 over random UUIDv4 for primary keys so inserts stay ordered in the index. And for vector search, pgvector inside the Postgres you already run is usually enough. Run `EXPLAIN` on any query an assistant writes for you, just like you would on ORM output.
+
 ---
 
 ## 5. APIs
@@ -118,6 +128,8 @@ An API is a contract. Most of the craft is in designing a contract that's hard t
 **Auth: know the difference between the two.** Authentication is "who are you," authorization is "what are you allowed to do." Conflating them causes real security holes. For service to service and modern web auth, you'll meet JWTs (stateless, self contained, but hard to revoke) and OAuth (delegated access). The thing to remember about JWTs: they're signed, not encrypted, so don't put secrets in them, and revocation needs a plan because the token is valid until it expires.
 
 **Design for the client's failure, not just the happy path.** Good error responses are consistent in shape, machine readable, and tell the client whether retrying will help. Rate limit, and say so in the response (a `429` with a `Retry-After`). Document the thing. An API nobody can figure out how to call correctly is a support burden no matter how elegant it is inside.
+
+**What's changed.** Build auth to OAuth 2.1 (PKCE everywhere, no implicit flow) and offer passkeys for anything consumer facing. Use RFC 9457 Problem Details for error responses instead of inventing your own shape. And expect AI agents as clients, often through the Model Context Protocol (MCP). Agents retry a lot and read your docs literally, so clear descriptions, actionable errors, idempotency, and tightly scoped tokens matter more than ever.
 
 ---
 
@@ -145,6 +157,8 @@ The discipline of making something work when there's too much traffic, too much 
 4. Go deep on the one or two genuinely hard parts.
 5. Name the bottlenecks and how you'd address them. There are always bottlenecks. Knowing yours is the whole point.
 
+**What's changed.** Cost is now a first class requirement, not an afterthought, especially once LLM calls are in the request path. Treat an LLM like any external dependency that happens to be slow, expensive, rate limited by tokens, and occasionally wrong with total confidence: stream, cache, queue, validate the output, and put a human or a hard rule in front of anything with real consequences. OpenTelemetry is the default for observability, and the big cloud outages of recent years are a reminder to know which of your dependencies are tied to one region.
+
 ---
 
 ## 7. Testing
@@ -160,6 +174,8 @@ Tests are not about proving code works. They're about being able to change code 
 **The properties of a good test.** Fast, isolated (order independent, no shared state leaking between tests), repeatable (no flakiness from timing or randomness), and clear about what it's checking. A flaky test is worse than no test, because the team learns to ignore red, and then they ignore the real failure too.
 
 **What to actually test.** The edge cases and the boundaries: empty input, a single element, the maximum size, null, negative numbers, the off by one at the edge of a range. Happy path tests catch almost nothing. The bugs live at the boundaries, so that's where the tests should live. And every time you fix a bug, write the test that would have caught it. That's how a suite gets genuinely valuable over time.
+
+**What's changed.** The test suite is what makes AI generated changes safe to accept, so it matters more now, not less. Be skeptical of tests an assistant writes: they often mirror the current code (bugs included), mock everything, or assert almost nothing. Mutation testing is a good check on whether tests really catch anything. Testcontainers makes real database integration tests cheap. And if your product uses an LLM, you need evals, a scored set of example inputs you run before changing prompts or models.
 
 ---
 
@@ -181,6 +197,8 @@ You use it daily. The refresher is for the moments when something goes wrong and
 
 **Commit hygiene that actually helps.** Small, focused commits with messages that explain why, not what (the diff already shows what). A commit titled "fix stuff" is a message to nobody. "Fix race condition in session cleanup that dropped active users" is a gift to whoever bisects this bug in six months. And yes, `git bisect` exists and will find the commit that introduced a bug by binary search. It feels like magic the first time it saves you.
 
+**What's changed.** Git is moving from SHA-1 to SHA-256 hashes, and Git 3.0 plans to make `main` the default branch name. `git worktree` has become the standard way to work on several branches at once, including running more than one AI agent side by side without conflicts. Turn on secret scanning, sign commits with your SSH key, and don't accept an assistant's `reset --hard` or force push suggestion unless you understand exactly what it moves.
+
 ---
 
 ## 9. Debugging
@@ -198,6 +216,8 @@ The skill that compounds more than any other, because every engineer debugs fore
 **The bugs that hide.** Race conditions (timing dependent, won't reproduce under the debugger because the debugger changes the timing), memory issues, and "it works on my machine" environment differences. These need a different toolkit: thread sanitizers, careful logging of ordering, and reproducing the exact environment. When a bug refuses to reproduce, that refusal is itself a clue. It's telling you the cause is something environmental or timing related, not logical.
 
 **When you're truly stuck.** Step away. Explain the problem out loud to a colleague or a rubber duck (saying it forces you to articulate assumptions, and half the time you spot the flaw mid sentence). Question the assumption you're most confident about, because the bug is usually hiding behind the thing you're sure is fine. And check whether the thing you "know" is true is actually still true: the config you set last week, the data you assume is clean, the dependency version you think you're running.
+
+**What's changed.** An AI assistant makes a good debugging partner if you use it the right way: give it the full error, ask for hypotheses instead of a fix, and still change one thing at a time. Be suspicious of generated code that calls functions or options that don't exist in your version. Python 3.14 can now attach a debugger to a running process (`python -m pdb -p <pid>`), and continuous profiling in production is common enough that you may already have the flame graph you need.
 
 ---
 
@@ -217,10 +237,12 @@ The meta skill underneath all the others. The image puts it last, but it's reall
 
 **The loop that ties it together:** understand, plan, do, reflect. The reflect step is the one people skip and the one that compounds. After you solve something, spend a minute on what worked, what you'd do differently, and what you learned. That's the difference between ten years of experience and one year repeated ten times.
 
+**What's changed.** With AI tools making code cheap to write, the bottleneck has moved to the thinking. A clear statement of the goal, constraints, and what done looks like is now the most valuable thing you can hand an assistant, because it builds exactly what you describe, fast. Use cheap prototypes to compare real options. And solve some hard problems yourself on purpose, so the skill doesn't fade.
+
 ---
 
 ## Closing Note
 
-The original image had it right: stop worrying about which language is best. Every item on this list transfers across every language you'll ever use. A senior engineer who understands data access patterns, can design a system that survives its own success, debugs methodically, and actually thinks before coding is valuable in any stack. The syntax is the easy part and always was.
+The original image had it right: stop worrying about which language is best. Every item on this list transfers across every language you'll ever use. A senior engineer who understands data access patterns, can design a system that survives its own success, debugs methodically, and actually thinks before coding is valuable in any stack. The syntax is the easy part and always was. In 2026, with AI writing more of the syntax for us, that's more obvious than ever.
 
 Pick the section you're rustiest on, go deep, and come back to the rest as you need them. None of this is learned once. It's all kept sharp through use.

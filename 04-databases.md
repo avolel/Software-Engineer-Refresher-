@@ -23,12 +23,19 @@ The single most valuable database skill is reading `EXPLAIN` (and `EXPLAIN ANALY
 
 An index on `(a, b)` is sorted by `a` first, then `b` within each `a`. So it accelerates queries filtering on `a`, or on `a` and `b` together, but usually **not** `b` alone. The phone-book analogy: a directory sorted by last name then first name is useless for finding everyone named "James." Put the most selective and most frequently filtered column first, and order the rest by how queries use them. This "leftmost prefix" rule is the thing people most often get wrong about composite indexes.
 
+One update: PostgreSQL 18 (released September 2025) added **skip scan** for B-tree indexes, which MySQL has had since 8.0. If the leading column has only a few distinct values (say `status` with five options), the planner can now jump through each value of `a` and use the index for a filter on `b` alone. It's a nice safety net, not a reason to stop thinking about column order. With a high cardinality leading column, skip scan doesn't help and the old rule applies in full.
+
 ### Other index types worth knowing
 
 - **Covering index**: includes every column a query needs, so the database answers from the index alone without touching the table. A big win for hot queries.
 - **Partial index**: indexes only rows matching a condition (for example, only active users), saving space and write cost when you only ever query that subset.
 - **Unique index**: enforces uniqueness and accelerates lookups at once.
 - **Hash index**: O(1) equality lookups but no range queries, useful in narrow cases.
+- **Vector index**: HNSW or IVF indexes over embedding columns for similarity search (see the data structures deep dive). In Postgres this is the pgvector extension, and for most teams it's enough. You don't need a separate vector database until you've outgrown the one you already run.
+
+### Primary keys: UUIDv7 over UUIDv4
+
+Random UUIDs (v4) are popular as primary keys because any service can generate them without asking the database. The problem is that they're random, so every insert lands at a random spot in the B-tree index. That scatters writes across pages, hurts caching, and bloats the index. **UUIDv7**, standardized in RFC 9562 (2024), puts a timestamp in the first bits, so new IDs sort roughly in creation order and inserts land at the end of the index like an auto-increment would. PostgreSQL 18 ships a built-in `uuidv7()` function. If you're starting a new table in 2026 and want UUIDs, use v7.
 
 ## Transactions and ACID, in plain terms
 
@@ -74,7 +81,12 @@ The framing "SQL or NoSQL for scale" is usually wrong. Relational databases scal
 - **Wide-column stores** (Cassandra): massive write throughput across many machines, with query patterns you must design for up front.
 - **Graph databases** (Neo4j): when relationships are the primary thing you traverse, like social graphs or recommendation engines, and join-heavy queries dominate.
 
-Choose by access pattern, not by hype. And note that "NoSQL" usually means trading the relational model's flexible ad-hoc querying for scale or schema flexibility, which is a real trade with a real cost when your query needs change later.
+Choose by access pattern, not by hype. Two more categories show up constantly in 2026:
+
+- **Vector stores** (pgvector, or dedicated ones like Pinecone, Qdrant, Weaviate): similarity search over embeddings for search and AI retrieval. Start with the extension in the database you already have.
+- **Embedded analytics** (DuckDB, SQLite): a database that runs inside your process. DuckDB in particular has become the go-to for crunching big files and analytics queries on a laptop without standing up a warehouse.
+
+Postgres in particular has turned into the default answer for a lot of these. Between JSONB for documents, pgvector for embeddings, full text search, and a huge extension ecosystem, "just use Postgres" is good advice more often than not. And note that "NoSQL" usually means trading the relational model's flexible ad-hoc querying for scale or schema flexibility, which is a real trade with a real cost when your query needs change later.
 
 ## The pitfalls that bite in production
 
@@ -83,6 +95,8 @@ Choose by access pattern, not by hype. And note that "NoSQL" usually means tradi
 - **Missing transactions around multi-step changes**: if two updates must both happen, they belong in one transaction, or a crash between them leaves inconsistent state.
 - **Unbounded result sets**: `SELECT *` with no limit on a table that grew to millions of rows. Always paginate, always limit.
 - **Trusting the ORM blindly**: ORMs are great until they generate a pathological query. When something's slow, drop to the SQL the ORM produces and read its plan.
+- **Trusting generated SQL and migrations blindly**: the same goes for queries and schema migrations an AI assistant writes. They usually run, and they can still be missing an index, lock a hot table for minutes, or quietly change the isolation behavior. Run `EXPLAIN` on generated queries, and review migrations the way you'd review anything that touches production data. Never let a tool run them against production on its own.
+- **Serverless connection storms**: serverless functions and edge runtimes can open hundreds of connections in seconds. Put a pooler (PgBouncer, or your provider's built-in one) between them and the database.
 
 ## The mindset
 

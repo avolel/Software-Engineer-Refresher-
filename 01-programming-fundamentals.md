@@ -2,13 +2,17 @@
 
 A refresher on the things underneath the syntax. You write code every day, so none of this is new, but these are the concepts that quietly explain most of the hard bugs, and they're the ones that fade when you stop thinking about them directly. This goes deep on the mental models that transfer across every language you'll touch.
 
+They matter more in 2026 than they did a few years ago. When an AI assistant writes the first draft, your job shifts from typing code to judging it, and you can't judge what you don't understand. Every concept below is something generated code gets subtly wrong on a regular basis.
+
 ## The memory model: stack, heap, and what your variables actually are
 
 Every variable you create lives somewhere, and knowing where explains a whole category of behavior.
 
 The **stack** is fast, small, and automatic. Each function call pushes a frame holding its local variables and parameters, and when the function returns, the frame is popped and that memory is instantly reclaimed. This is why stack allocation is essentially free and why local primitives are cheap. It's also why deep or infinite recursion blows the stack: each call eats a frame and the stack has a fixed size limit.
 
-The **heap** is large, flexible, and slower. Anything whose size isn't known at compile time, or that needs to outlive the function that created it, goes here. Allocation involves finding a free block, and cleanup is either manual (C, C++), reference counted (Python, Swift), or handled by a garbage collector (Java, Go, JavaScript, C#).
+The **heap** is large, flexible, and slower. Anything whose size isn't known at compile time, or that needs to outlive the function that created it, goes here. Allocation involves finding a free block, and cleanup is either manual (C, C++), reference counted (Python, Swift), handled by a garbage collector (Java, Go, JavaScript, C#), or enforced at compile time through ownership rules (Rust).
+
+Memory safety has also turned into a policy question, not just a technical one. Government security agencies have spent the last few years pushing teams toward memory safe languages, Rust is now in the Linux kernel, and plenty of companies have a rule that new systems code doesn't get written in C or C++ without a good reason. Most memory corruption bugs (use after free, buffer overflows) simply can't happen in a managed or ownership based language, and that's a big part of why.
 
 This split drives the single most important distinction in everyday programming: **value semantics vs reference semantics.**
 
@@ -60,7 +64,7 @@ A subtle trap: a "const" or "final" reference doesn't make the pointed-to object
 
 You don't need type theory, but four axes explain most differences between languages:
 
-**Static vs dynamic.** Static (Java, Go, Rust, TypeScript) checks types at compile time, catching whole classes of bugs before the program runs and enabling powerful tooling. Dynamic (Python, Ruby, JavaScript) checks at runtime, trading that safety for flexibility and brevity. The industry has been moving toward gradual typing (type hints in Python, TypeScript over JavaScript) because teams want the safety back as codebases grow.
+**Static vs dynamic.** Static (Java, Go, Rust, TypeScript) checks types at compile time, catching whole classes of bugs before the program runs and enabling powerful tooling. Dynamic (Python, Ruby, JavaScript) checks at runtime, trading that safety for flexibility and brevity. The industry has been moving toward gradual typing (type hints in Python, TypeScript over JavaScript) because teams want the safety back as codebases grow. By 2026 that move is close to finished. TypeScript is the default for new JavaScript projects, typed Python is normal in serious codebases, and a new wave of very fast type checkers makes running them on every save painless. Types also help AI tools: an assistant working in a well typed codebase makes noticeably fewer mistakes, because the types tell it what's allowed.
 
 **Strong vs weak.** This is about how willing the language is to coerce types behind your back. JavaScript's `"5" + 3` giving `"53"` while `"5" - 3` gives `2` is weak typing causing confusion. Strong typing refuses silent coercions and makes you convert explicitly.
 
@@ -138,6 +142,11 @@ The read-modify-write looks atomic in the source but compiles to several steps, 
 
 Modern code increasingly uses **async/await** for concurrency that's about waiting (network, disk) rather than computation. Crucially, async is not the same as parallelism. A single-threaded async runtime gives you concurrency (many tasks in flight, interleaved) without parallelism (truly simultaneous execution). It shines for IO-bound work and does nothing for CPU-bound work, which needs actual threads or processes.
 
+Two runtime changes are worth knowing for 2026-2027:
+
+- **Python is losing the GIL.** Python 3.13 shipped an experimental free-threaded build, and 3.14 made it officially supported (still opt-in, not the default). For the first time, Python threads can run Python code truly in parallel on multiple cores. That's great for CPU-bound work, and it also means code that "worked" because the GIL made races rare will start showing those races. The GIL never made `balance += 100` safe, it just made it less likely to fail. Libraries and C extensions are still catching up, so check before you switch.
+- **Java has virtual threads.** Since Java 21 you can run millions of lightweight threads, which brings back the simple "one thread per request" style without the memory cost. You write plain blocking code and the runtime handles the scheduling. It's a real alternative to async/await on the JVM, but the race condition rules above still apply in full.
+
 The mental model worth keeping: if you can't explain what happens when two threads hit a piece of code at the same instant, you don't yet know whether it's safe.
 
 ## The numeric and temporal traps
@@ -148,6 +157,8 @@ Two categories cause a wildly disproportionate share of "impossible" bugs.
 
 **Time is brutal.** Store and compute in UTC, convert to local time only at the display edge. A day is not always 24 hours (daylight saving), a minute is not always 60 seconds (leap seconds), and "midnight" depends on a time zone. Use a real datetime library, never roll your own date math, and be deeply suspicious of any code that adds 86400 seconds to mean "tomorrow."
 
+Two updates here. In JavaScript, the `Temporal` API has started shipping in browsers and finally replaces the famously broken `Date` object with proper time zones, calendar dates, and durations. Use it (or a polyfill) for new code. And leap seconds are on their way out: the international standards body voted to stop adding them by 2035. That doesn't let you off the hook for time zones and daylight saving, which aren't going anywhere.
+
 **Text is not bytes.** A character is not a byte (UTF-8 uses one to four bytes per character), and string length in characters is not length in bytes. Know that your strings are Unicode, that you must specify encoding when you read and write files, and that "café" might be one accented character or two (a letter plus a combining accent) depending on normalization. Mojibake, the garbled-character problem, is almost always an encoding mismatch.
 
 ## Pure functions and reasoning
@@ -155,6 +166,20 @@ Two categories cause a wildly disproportionate share of "impossible" bugs.
 A **pure function** returns the same output for the same input and has no side effects. It doesn't read or write global state, doesn't touch the disk or network, doesn't mutate its arguments. Pure functions are trivial to test (no setup, no mocks), trivial to reason about (the signature tells the whole story), and safe to cache, parallelize, and reorder.
 
 You can't make everything pure, because programs that don't touch the outside world are useless. The architecture that scales is pushing side effects to the edges: a core of pure logic surrounded by a thin shell that does the IO. This is the idea behind functional core / imperative shell, hexagonal architecture, and most testable designs. The more of your logic is pure, the less of it needs elaborate test scaffolding.
+
+## Reading code you didn't write
+
+This used to mean a coworker's pull request or an old module nobody owns. Now it mostly means code an AI assistant wrote for you five seconds ago. The skill is the same, but the volume is much higher, and the failure mode is different. Generated code is usually clean, well named, and confident. That makes it easy to trust and easy to skim.
+
+The bugs it tends to carry are exactly the ones in this file:
+
+- A shared mutable default or a live reference handed back to the caller.
+- Money in a float, or a timestamp built in local time.
+- A broad `except` that swallows the one error you needed to see.
+- Shared state touched from async tasks or threads with no lock.
+- A call to a library function or option that doesn't exist, or existed two versions ago.
+
+Read it the way you'd review a smart new hire's code: assume it compiles and looks right, then go check the edges. If you can't explain what a line does, don't merge it.
 
 ## A pre-commit gut check
 
@@ -166,5 +191,6 @@ Before you push, run the function through these:
 - Does it leak a reference to internal mutable state?
 - Are errors visible to the caller, or swallowed?
 - Is any money in a float or any time in local zone?
+- If an assistant wrote it, can I explain every line?
 
-These six catch a remarkable fraction of the bugs that would otherwise reach production.
+These seven catch a remarkable fraction of the bugs that would otherwise reach production.

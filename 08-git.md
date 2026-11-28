@@ -1,6 +1,6 @@
 # Git: Deep Dive
 
-You use Git every day, so this isn't about the basic commands. It's about understanding the model underneath, so that when something goes wrong, you reason about it instead of pasting a Stack Overflow incantation and hoping. Once the mental model clicks, most "scary" Git situations stop being scary, because you realize you're moving pointers around a graph and almost nothing is ever truly lost.
+You use Git every day, so this isn't about the basic commands. It's about understanding the model underneath, so that when something goes wrong, you reason about it instead of pasting an incantation from a forum or a chatbot and hoping. Assistants are happy to suggest `git reset --hard` or a force push. Knowing the model is how you tell when that's fine and when it's about to cost you a day of work. Once the mental model clicks, most "scary" Git situations stop being scary, because you realize you're moving pointers around a graph and almost nothing is ever truly lost.
 
 ## The object model: what Git actually stores
 
@@ -13,7 +13,9 @@ Git is a content-addressed store of four object types, and understanding them de
 
 Two consequences worth internalizing. First, **a commit is a full snapshot, not a diff.** Git shows you diffs by comparing snapshots, but it stores complete states (compressed and deduplicated, so this is cheaper than it sounds). Second, every object is identified by a hash of its content, which is why changing anything, even a commit message, produces a new hash. This content-addressing is why Git can detect corruption and why history rewriting changes hashes.
 
-A **branch is just a movable pointer to a commit.** That's the whole thing. Creating a branch writes a 40-character file; it's nearly free. `HEAD` is a pointer to the branch you're currently on. When you commit, the current branch pointer advances to the new commit. When you understand that branches are pointers and commits form a directed graph linked by parent references, the rest of Git follows logically.
+That hash has traditionally been SHA-1, and Git is in the middle of moving to **SHA-256**, because SHA-1 collisions have been practical since 2017. Git already supports SHA-256 repositories, and Git 3.0 plans to make it the default for new ones, along with making `main` the default branch name instead of `master`. Existing repos won't change on their own, and hosting support is still catching up, but expect to see 64-character hashes alongside the familiar 40-character ones.
+
+A **branch is just a movable pointer to a commit.** That's the whole thing. Creating a branch writes a file containing one hash (40 characters for SHA-1, 64 for SHA-256); it's nearly free. `HEAD` is a pointer to the branch you're currently on. When you commit, the current branch pointer advances to the new commit. When you understand that branches are pointers and commits form a directed graph linked by parent references, the rest of Git follows logically.
 
 ## The three areas
 
@@ -72,16 +74,24 @@ Cleaning up your branch before a pull request is a courtesy to reviewers and to 
 - **`git cherry-pick <commit>`** copies a single commit onto your current branch. Useful for pulling one fix into a release branch without merging everything.
 - **`git stash`** shelves your uncommitted changes so you can switch context, then reapply them later. Handy when you need to jump to another branch mid-task, though committing to a temporary branch is often cleaner.
 
+### git worktree
+
+**`git worktree add ../hotfix main`** checks out a second branch into a separate folder that shares the same repository. You can have a feature branch open in one folder and a hotfix in another, with no stashing and no rebuilds from switching back and forth. Worktrees got a lot more popular in 2025-2026 for another reason: they're the clean way to run more than one AI coding agent at once, each in its own worktree on its own branch, without them stepping on each other's files. Clean up with `git worktree remove` when you're done.
+
 ## Commit hygiene that actually helps
 
 - **Small, focused commits.** Each commit should be one logical change that could stand alone. This makes review, revert, and bisect all work better.
 - **Messages that explain why, not what.** The diff already shows what changed. The message should capture intent and context. "Fix stuff" helps no one. "Fix race condition in session cleanup that dropped active users under load" is a gift to whoever debugs this in six months. The convention of a concise summary line followed by a body explaining the reasoning pays off every time someone runs `git blame`.
-- **Don't commit generated files, secrets, or huge binaries.** Use `.gitignore`. A leaked credential in history is painful to remove because it lives in every clone.
+- **Don't commit generated files, secrets, or huge binaries.** Use `.gitignore`. A leaked credential in history is painful to remove because it lives in every clone. Turn on secret scanning and push protection on your hosting platform, and treat any secret that ever reached a remote as compromised: rotate it, don't just delete the commit. Bots scan public repos for keys within minutes.
+- **Sign your commits.** Git can sign with an SSH key you already have, which is far less hassle than GPG used to be, and the platforms show a "Verified" badge. It's becoming a common requirement on protected branches as supply chain attacks get more attention.
+- **Be honest about where code came from.** If an assistant wrote a meaningful part of a commit, many teams now note it with a `Co-authored-by:` trailer or in the PR description. Whatever the label, you're the one who committed it, so you're the one who answers for it.
 
 ## Workflows, briefly
 
 - **Trunk-based development**: everyone commits to (or merges quickly into) main, with short-lived branches and feature flags hiding incomplete work. Favors continuous integration and is the trend for high-velocity teams.
 - **Git flow**: long-lived develop and release branches with a defined branching ceremony. Heavier, suited to scheduled releases and versioned software, often more process than a fast-moving web team needs.
+
+- **Stacked pull requests**: break a big change into a chain of small PRs, each built on the one before, so reviewers get digestible pieces and you don't wait on each review to keep going. Tools like Graphite and the stacking support that GitHub has been rolling out make the rebasing manageable. It pairs well with trunk-based development.
 
 Pick the lightest workflow that fits your release cadence. Most teams are better served by short-lived branches and frequent integration than by elaborate branching models, because long-lived branches drift and produce painful merges.
 

@@ -34,7 +34,8 @@ The print-run-repeat loop is fine for trivial cases and slow for everything else
 - **A real debugger** lets you pause execution at a breakpoint, inspect every variable in scope, step through line by line, and watch state change. For anything non-trivial, this is far faster than editing in print statements, re-running, reading output, and editing again. Conditional breakpoints (pause only when `user_id == 42`) are especially powerful for bugs buried in loops.
 - **Logging** is for the bugs you can't pause: production, intermittent issues, things that only happen under real load. Structured logs (key-value, not freeform strings) that you can query, with a **request ID or trace ID threaded through every service**, turn an unsolvable distributed mystery into a filter query. The discipline of correlating logs across services is what makes distributed debugging tractable at all.
 - **Tracing** shows the path and timing of a request across a distributed system, revealing which service or call is slow or failing.
-- **Profilers** find performance bugs by showing where time and memory actually go, which is almost never where you guessed. Never optimize on a hunch; profile first.
+- **Profilers** find performance bugs by showing where time and memory actually go, which is almost never where you guessed. Never optimize on a hunch; profile first. Continuous profiling in production, often built on eBPF so it barely costs anything, is now common enough that you may already have flame graphs for last Tuesday's slowdown sitting in your observability tool.
+- **Attaching to a live process.** Python 3.14 added a safe way for debuggers to attach to a running Python process (`python -m pdb -p <pid>`), so you can inspect a stuck service without restarting it and losing the state that caused the problem. Most other runtimes have had something like this for a while. Know how to do it in yours before you need it at 3am.
 
 ## The bugs that hide
 
@@ -57,12 +58,26 @@ The bug is almost always hiding behind the thing you're most sure is correct, be
 - The function you "know" works, does it work for *this* input?
 - The code you're editing, is it the code that's actually running? (Wrong file, stale build, cached deployment, and editing the wrong environment are embarrassingly common.)
 
+- The code an assistant generated, does that function or config option actually exist in the version you're running? Made up and outdated APIs are a very common source of bugs in generated code.
+
 "It can't be that" is the phrase that precedes discovering it was, in fact, that. Treat your certainty as the prime suspect.
+
+## Debugging with an AI assistant
+
+An assistant is a useful debugging partner, and also a fast way to skip every step in this file. Used well, it works like a rubber duck that talks back.
+
+- **Give it the whole error.** Paste the full stack trace, the relevant code, and what you expected to happen. The same rule as reading the error yourself: the answer is often in the part you'd be tempted to trim.
+- **Ask for hypotheses, not fixes.** "What are three things that could cause this?" gives you a list to test one at a time. "Fix this" gives you a change that may only hide the symptom.
+- **Still change one thing at a time.** An assistant will happily rewrite thirty lines to fix a one line bug. Then you're back to not knowing what fixed it.
+- **Verify before you believe.** It can be confidently wrong about what a library does or what your code does at runtime. Reproduce, then confirm the fix with the same repro.
+- **Agents need guard rails.** If you let an agent run commands while it debugs, keep it away from production and anything it can't undo.
+
+The method doesn't change. The assistant speeds up the hypothesis step. It doesn't replace reproducing the bug, narrowing it down, or understanding the root cause.
 
 ## When you're truly stuck
 
 - **Step away.** Walking away and coming back lets your brain work in the background, and you'll often see it immediately on return. Staring harder at the same lines rarely helps after the first twenty minutes.
-- **Explain it out loud.** Rubber-duck debugging works because articulating the problem forces you to make your assumptions explicit, and you frequently spot the flaw mid-sentence, before the listener even responds. A colleague is better than a duck, but the duck genuinely works.
+- **Explain it out loud.** Rubber-duck debugging works because articulating the problem forces you to make your assumptions explicit, and you frequently spot the flaw mid-sentence, before the listener even responds. A colleague is better than a duck, but the duck genuinely works. These days an AI chat can play the duck too, as long as you're doing the explaining and not just pasting and waiting.
 - **Read the code, don't just run it.** Sometimes carefully reading the logic, tracing it by hand, reveals what no amount of running will.
 - **Check recent changes.** If it worked yesterday and not today, what changed? `git bisect` (covered in the Git deep dive) finds the exact breaking commit by binary search, which is often the fastest path to a regression's cause.
 

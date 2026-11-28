@@ -4,6 +4,19 @@ A set of deep-dive refreshers on the core competencies every backend-leaning sof
 
 It came out of a simple observation: you can spend two years buried in one codebase, get very good at that one thing, and quietly lose your edge on the fundamentals. Then a design review or an interview asks you to explain database isolation levels, reason about a system at 100x its current load, or recover a botched rebase, and you realize the knowledge went stale. These documents are for refilling that tank properly, not just skimming it.
 
+## What's new for 2026-2027
+
+The fundamentals haven't changed, and that's the point of this repo. What has changed is the setting around them. Most of us now write code next to an AI assistant that can produce a working function in seconds, which makes it more important, not less, to know whether that function is actually right. If you can't spot a race condition, a missing index, or a broken idempotency story, you'll merge them faster than ever.
+
+This revision (November 2026) updates every file for that reality and for the tooling shifts of the last two years:
+
+- **AI assisted coding** shows up where it actually matters: reviewing generated code, testing it, debugging with an assistant, and keeping your own judgment in charge.
+- **Language and runtime changes** like free-threaded Python, Java virtual threads, Go's new map implementation, and the JavaScript Temporal API.
+- **Data layer updates** like PostgreSQL 18 (skip scan, async I/O, built-in `uuidv7()`), UUIDv7 keys, and vector search living inside your existing database.
+- **API updates** like OAuth 2.1, passkeys, RFC 9457 error responses, HTTP/3, and designing APIs that AI agents will call.
+- **System design for 2026** including LLM calls as a dependency, cost as a real requirement, OpenTelemetry as the default, and multi-region lessons from recent cloud outages.
+- **Git's move to SHA-256** and `main` as the default branch, plus worktrees for running several tasks (or agents) side by side.
+
 ## The deep dives
 
 Ten files, each a full refresher on one fundamental. They're meant to be read on their own, in any order. Start with whichever you've gone rustiest on.
@@ -29,7 +42,7 @@ Mid to senior engineers. The writing assumes you know how to ship software and h
 
 You don't need to read them in order, and you don't need to read all ten. A few ways people find them useful:
 
-- **Interview prep.** Skim all ten a couple of weeks out, then go deep on Algorithms, Data Structures, and System Design in the final days.
+- **Interview prep.** Skim all ten a couple of weeks out, then go deep on Algorithms, Data Structures, and System Design in the final days. Interview formats are shifting in 2026, with some companies now allowing AI tools in the room and grading how you use them. Either way, they're testing whether you can explain and defend the code, so practice talking through your reasoning out loud.
 - **Targeted refresh.** About to start a project heavy in one area? Read just that deep dive. Each one stands alone.
 - **A periodic tune-up.** Reread one or two a quarter. Different parts land differently depending on what you've been working on lately.
 - **A shared team baseline.** Point the team at these as a common reference for what "knowing the fundamentals" means, so reviews and mentoring have something concrete to anchor on.
@@ -48,6 +61,7 @@ The topics aren't really separate, and the deep dives cross-reference each other
 | File | What it is |
 |------|------------|
 | `01-programming-fundamentals.md` through `10-problem-solving.md` | The ten deep dives |
+| `tutorial.md` | The condensed version: all ten topics in one file, for a quick pass |
 | `README.md` | This file |
 
 Open any file in a Markdown viewer, or read it as plain text. They render cleanly on GitHub or in any editor with Markdown preview.
@@ -56,8 +70,12 @@ Open any file in a Markdown viewer, or read it as plain text. They render cleanl
 
 The source that inspired this made one point above all: stop worrying about which language is best. Everything in these files transfers across every language and stack. The fundamentals are the durable investment. Languages and frameworks come and go, and you'll learn several more before your career is over, but the ability to model data, design systems, and debug methodically pays off in all of them.
 
+That goes double now that AI tools write a growing share of the code. The tools change every few months. The ability to tell good code from plausible code doesn't expire.
+
 None of this is learned once and kept forever. It's kept sharp through use. Treat these as sharpening stones, not textbooks, and come back to them whenever the edge dulls.
 
 ## Contributing
+
+Last reviewed: November 2026, for 2026-2027.
 
 If you spot something wrong, dated, or worth adding, change it. These are meant to be living documents. The best refresher is one that reflects how the work actually gets done, and that keeps shifting.

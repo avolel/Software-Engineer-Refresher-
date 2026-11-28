@@ -12,6 +12,7 @@ The back-of-envelope quantities to estimate:
 - **Data volume**: how much new data per day, total over a year, per-record size.
 - **Read/write ratio**: a 100:1 read-heavy system (most consumer apps) is optimized completely differently from a write-heavy one (logging, telemetry).
 - **Latency target**: is this a sub-100ms user-facing request or a background job that can take minutes?
+- **Cost**: what does each request, each GB stored, and each GB moved between regions cost? In 2026 this belongs on the list from the start. Cloud bills get real scrutiny, and once you add LLM calls, a single request can cost cents instead of fractions of a cent. A design that works but costs ten times the budget isn't a working design.
 
 Most bad designs come from skipping this step and then either over-engineering for scale that never arrives or under-engineering for scale that the math made obvious. Doing the estimation also signals seniority in an interview more than any buzzword does.
 
@@ -73,13 +74,28 @@ The cost is that you've made part of your system **asynchronous and eventually c
 
 - **CDN (content delivery network)**: caches static assets at edge locations near users, cutting latency and offloading your origin servers. Essential for anything global with images, video, or static files.
 - **Microservices vs monolith**: microservices let teams deploy independently and scale services separately, at the cost of network calls, distributed transactions, operational complexity, and harder debugging. The strong default advice, even from microservices advocates, is to start with a well-structured monolith and extract services only when you feel specific, concrete pain. Premature microservices are a top way to make a small team miserable.
-- **Observability**: at scale you can't attach a debugger, so you instrument. Metrics (numeric time series for dashboards and alerts), logs (structured, with a request ID threaded through every service so you can reconstruct one request's journey), and traces (the path of a request across services). Without these, a distributed system is a black box, and you find out about problems from users.
+- **Observability**: at scale you can't attach a debugger, so you instrument. Metrics (numeric time series for dashboards and alerts), logs (structured, with a request ID threaded through every service so you can reconstruct one request's journey), and traces (the path of a request across services). Without these, a distributed system is a black box, and you find out about problems from users. By 2026, **OpenTelemetry** is the default way to do all three. Instrument once with the OpenTelemetry SDKs and send the data to whichever backend you use, so switching vendors doesn't mean re-instrumenting everything.
 - **Failure handling**: assume everything fails. Timeouts so a slow dependency doesn't hang you, retries with exponential backoff and jitter so you don't synchronize a thundering herd, circuit breakers that stop calling a failing service to let it recover, and graceful degradation so a non-critical dependency failing degrades a feature rather than taking down the whole app.
+- **Multi-region and the shared dependency problem**: the big cloud outages of the last couple of years kept teaching the same lesson. Lots of companies that thought they were resilient went down together because they all leaned on one region, or on a single control plane service inside it. Know which of your dependencies are regional, which are secretly global, and what actually happens when one disappears. Multi-region is expensive, so it's a business decision, but it should be a decision and not an assumption.
+- **Durable execution**: for long running, multi-step processes (an order that waits on payment, shipping, and an email), workflow engines like Temporal, AWS Step Functions, or similar tools persist each step so a crash resumes where it left off instead of starting over or leaving things half done. If you're hand rolling state machines with retry tables and cron jobs, it's worth a look.
+
+## Designing with LLMs in the system
+
+In 2026 a lot of systems have a call to a large language model somewhere in the request path. Treat it like any other external dependency, with a few traits that make it unusual:
+
+- **It's slow.** Seconds, not milliseconds. Stream responses to users so they see progress, and move anything that doesn't need to be live into a background job behind a queue.
+- **It's expensive and rate limited** by tokens as well as requests. Cache what you can (identical prompts, and provider side prompt caching for long shared context), route simple tasks to smaller and cheaper models, and set per user budgets.
+- **It's non-deterministic.** The same input can give different output, so your design needs validation on the output (schemas, structured output modes, checks before acting) rather than trusting it.
+- **It fails in new ways.** Besides timeouts and 5xx errors, you get wrong answers delivered confidently. Anything with real consequences (moving money, deleting data, emailing customers) deserves a human approval step or a hard rule check.
+- **It needs context.** Retrieval augmented generation (RAG) means fetching relevant documents, often through a vector index, and putting them in the prompt. Now you have a search system to design, with all the freshness and permissions questions that come with it. A user should never get an answer built from documents they're not allowed to see.
+- **Agents multiply all of this.** An agent that makes ten tool calls per task has ten times the latency, cost, and chances to go wrong. Put limits on steps, time, and spend, and log every action so you can reconstruct what it did.
+
+None of this replaces the rest of this file. It's the same caching, queuing, rate limiting, and failure handling, applied to a dependency that is slower, pricier, and less predictable than most.
 
 ## A sane way to approach any design question
 
 1. **Clarify requirements and constraints.** Functional (what it must do) and non-functional (how many users, how fast, how consistent). Don't design until you know what you're designing. Asking good questions here is half the evaluation in an interview and most of the value on the job.
-2. **Estimate scale.** Get the rough numbers, because they determine everything downstream.
+2. **Estimate scale and cost.** Get the rough numbers, because they determine everything downstream.
 3. **Sketch the high-level architecture.** Client, load balancer, application servers, data stores, caches, queues. Show the data flow.
 4. **Go deep on the genuinely hard parts.** Usually one or two: the data model, the consistency requirement, the scaling bottleneck. Don't spread thin; show depth where it counts.
 5. **Name the bottlenecks and how you'd address them.** There are always bottlenecks. Identifying yours and articulating the tradeoff in addressing them is the entire point of the exercise.

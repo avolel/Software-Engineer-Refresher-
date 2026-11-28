@@ -2,6 +2,8 @@
 
 Most production code is not clever algorithms, and that's healthy. But the thinking behind them is exactly what you reach for when the naive approach is too slow, and it's still what interviews probe hardest. This deep dive covers complexity analysis properly, then the patterns that actually recur, with the goal of recognizing which one a problem is wearing as a costume.
 
+A note for 2026-2027: an AI assistant can now spit out a correct sliding window or Dijkstra in seconds. That hasn't made this material less useful. It's made recognition more valuable than recall. You need to know that a problem is a binary search on the answer so you can ask for the right thing, spot when the assistant picked an O(n²) approach for a million rows, and explain the solution when someone asks you why it works.
+
 ## Complexity analysis, properly
 
 Big O describes how an algorithm **scales**, not how fast it runs. It's the shape of the curve as input grows, with constants and lower-order terms dropped because they stop mattering at scale.
@@ -79,8 +81,8 @@ def fib_slow(n):
     return n if n < 2 else fib_slow(n-1) + fib_slow(n-2)
 
 # Memoized: linear, same recursion plus a cache
-from functools import lru_cache
-@lru_cache(None)
+from functools import cache   # Python 3.9+, same as lru_cache(maxsize=None)
+@cache
 def fib_memo(n):
     return n if n < 2 else fib_memo(n-1) + fib_memo(n-2)
 
@@ -138,6 +140,7 @@ Worth knowing exist, useful occasionally:
 - **Bit tricks**: `x & (x - 1)` clears the lowest set bit, `x & -x` isolates it, XOR finds the single non-duplicated element, bitmasks compactly represent sets for DP over subsets.
 - **Prefix sums** precompute cumulative totals so any range sum is O(1), turning repeated range queries from O(n) each into O(1).
 - **Hashing for strings** (rolling hashes) enables fast substring search and comparison.
+- **Approximate nearest neighbor search** is the algorithm behind semantic search and retrieval for AI features. Exact nearest neighbor in high dimensions is basically a linear scan, so ANN algorithms (HNSW, IVF, covered in the data structures deep dive) accept a small chance of missing the best match to get answers in milliseconds. It's a good reminder that "approximately right, fast" is often the correct engineering answer.
 
 ## How to actually approach an algorithm problem
 
@@ -147,3 +150,9 @@ Worth knowing exist, useful occasionally:
 4. Refine, then check edge cases: empty, single element, all-same, maximum size, duplicates.
 
 The recognition is the skill. The patterns are few, and most problems are a combination of two of them. The more problems you see, the faster the costume comes off.
+
+## Algorithm interviews in 2026
+
+The format is in flux. Some companies still run classic whiteboard or shared editor rounds with no tools. Others now allow an AI assistant in the interview and watch how you use it. A few have moved toward practical rounds: debug this code, extend this small project, review this pull request.
+
+What's constant across all of them is that the interviewer is grading your thinking, not your typing. Say the brute force out loud, name the pattern, state the complexity, and walk through an edge case before you run anything. If you're allowed an assistant, treat it like a junior pair: tell it exactly what you want, then read what it gives you as if you have to defend it, because you do.

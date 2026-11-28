@@ -2,12 +2,14 @@
 
 Tests are not about proving your code works today. They're about being able to change your code tomorrow without fear. That reframing is the whole discipline: a good test suite is what lets you refactor aggressively, upgrade dependencies, and ship on Friday, because it catches the regression before your users do. This deep dive covers the pyramid, the craft of writing tests that survive refactoring, the test double zoo, and the practices that keep a suite trustworthy.
 
+In 2026 tests carry even more weight. When an assistant can rewrite a module in a minute, the test suite is the main thing standing between a fast change and a fast regression. A strong suite is what makes AI generated changes safe to accept. A weak one means you're merging on vibes.
+
 ## The test pyramid and why its shape matters
 
 The pyramid prescribes many fast unit tests at the base, fewer integration tests in the middle, and a small number of end-to-end tests at the top. The shape isn't arbitrary; it comes from cost and feedback quality:
 
 - **Unit tests** are fast (milliseconds), isolated, and pinpoint exactly what broke. You can run thousands in seconds, so you run them constantly.
-- **Integration tests** verify that components work together (your code plus a real database, two services talking). Slower, but they catch the wiring bugs units miss.
+- **Integration tests** verify that components work together (your code plus a real database, two services talking). Slower, but they catch the wiring bugs units miss. Tools like **Testcontainers** have made these much cheaper: the test spins up a real Postgres or Redis in a container, runs against it, and throws it away. That's usually better than mocking the database or relying on a shared test server.
 - **End-to-end tests** drive the whole system like a user would. They give the most realistic confidence and the worst diagnostics: slow, flaky, and when one fails it tells you "something in this entire flow broke" without saying what.
 
 The common, painful anti-pattern is the **inverted pyramid (or ice cream cone)**: mostly slow E2E tests, few units. Such a suite takes forever to run, fails intermittently, and is so painful that people stop trusting it. You want most of your coverage where it's cheapest to run and easiest to diagnose, with higher levels reserved for verifying the integration points and critical user journeys.
@@ -73,6 +75,22 @@ Test-driven development (write a failing test, make it pass, refactor) is a usef
 - **Property-based testing** (QuickCheck, Hypothesis) generates hundreds of random inputs and checks that properties hold, rather than you hand-picking examples. "For any list, sorting it twice gives the same result as sorting once" gets tested against inputs you'd never think to write. It's remarkably good at finding edge cases your example tests missed.
 - **Contract testing** verifies that a service and its consumers agree on the interface, catching breaking API changes before they reach production. Valuable in microservice architectures where services evolve independently.
 - **Snapshot testing** captures output and flags when it changes. Useful for UI and serialized output, dangerous when overused, because people rubber-stamp updated snapshots without checking whether the change was intended.
+- **Mutation testing** (mutmut for Python, Stryker for JavaScript and .NET, PIT for Java) deliberately breaks your code in small ways, flipping a `<` to `<=` or deleting a line, and checks whether any test fails. If nothing fails, your tests weren't really checking that code. It's slow, so run it on critical modules rather than everything, but it's the best answer to "are these tests any good?"
+
+## Tests written by AI
+
+Assistants are very good at producing tests, and very good at producing tests that look thorough and check almost nothing. Watch for these:
+
+- **Tests that mirror the implementation.** If the assistant reads your code and writes tests that assert whatever the code currently does, a bug becomes a "passing" test. Tests should come from the requirements, not from the code they're testing.
+- **Over mocking.** Generated tests love to mock everything, which brings back every problem in the test double section above.
+- **Weak assertions.** `assert result is not None` passes for nearly any wrong answer.
+- **Changing the test to make it pass.** When you ask an assistant to fix a failing test, check whether it fixed the code or just edited the assertion.
+
+A good split: you decide what needs testing and which edge cases matter, the assistant writes the boilerplate, and you read every assertion. Mutation testing is a solid way to check the result.
+
+## Testing features built on LLMs
+
+If your product calls a language model, normal assertions only get you so far, because the output isn't the same every time. Teams handle this with **evals**: a set of representative inputs with expected properties (contains the right fact, valid JSON, doesn't leak private data, stays on topic), scored automatically and tracked over time. Some checks are plain code, some use another model as a grader. Treat your eval set like a test suite. Run it before changing prompts or models, add a case every time you find a failure, and watch the score instead of eyeballing a few outputs.
 
 ## Coverage: a flawed metric, used carefully
 
@@ -82,6 +100,8 @@ Code coverage measures which lines your tests execute. It's useful as a **floor*
 
 Tests deliver their value when they run automatically on every change, blocking merges that break things. A continuous integration pipeline that runs the suite on every pull request is what turns tests from a personal habit into a team safety net. The corollary: keep the suite fast enough that people don't dread it and reliable enough that a red build means something. A CI suite that takes forty minutes and fails randomly will be routed around, and then it protects nothing.
 
+CI is also where AI coding agents prove their work. If an agent opens pull requests for you, the pipeline is the gate it has to pass, so the same rules apply even harder: fast enough to give it feedback, reliable enough that green actually means something, and nothing merges without a human reading the diff.
+
 ## The mindset
 
-Write tests that let you change code fearlessly. Test behavior so they survive refactoring. Mock only at the boundaries so they catch real breakage. Cover the edges, because that's where bugs live. Keep them fast, isolated, and deterministic so the team trusts them. And every time a bug slips through, add the test that would have caught it, so the suite grows sharper with every incident. A suite built this way is the difference between a codebase you're afraid to touch and one you can evolve with confidence.
+Write tests that let you change code fearlessly. Test behavior so they survive refactoring. Mock only at the boundaries so they catch real breakage. Cover the edges, because that's where bugs live. Keep them fast, isolated, and deterministic so the team trusts them. And every time a bug slips through, add the test that would have caught it, so the suite grows sharper with every incident. When an assistant writes the tests, you still own what they check. A suite built this way is the difference between a codebase you're afraid to touch and one you can evolve with confidence.

@@ -2,6 +2,8 @@
 
 This is the meta-skill underneath all the others. The image listed it last, but it's really the thing the entire list is in service of. Data structures, algorithms, system design, debugging: they're all tools, and problem solving is knowing which tool, when, and whether you're even solving the right problem in the first place. This deep dive is about the thinking process itself, which is the part that actually separates senior engineers from everyone else, because the syntax is the easy part and always was.
 
+That's truer in 2026 than ever. AI tools have made the syntax nearly free. What they can't do for you is decide what problem is worth solving, notice that the ticket describes the wrong solution, or choose which tradeoff the business can live with. The faster code gets written, the more of the job is the thinking in this file.
+
 ## Understand the problem before you solve it
 
 The most expensive mistakes in software are solutions to the wrong problem, built quickly and correctly. A flawless implementation of the wrong thing is pure waste, and it's depressingly common, because the urge to start coding is strong and understanding feels like delay.
@@ -59,9 +61,19 @@ Two opposite failure modes, and judgment is telling them apart:
 
 The same fork shows up in debugging (stop when the fix is solid, not when you've gold-plated it) and design (build for the scale you'll plausibly reach, not the scale you fantasize about). There's no formula. It's a judgment built from having been burned both ways, which is most of what experience actually buys you.
 
+## Problem solving with AI in the loop
+
+Working with an assistant or an agent doesn't skip any of the steps above. It moves where your effort goes.
+
+- **The spec is the work now.** An assistant builds exactly what you describe, quickly and confidently, so a fuzzy problem statement turns into a lot of wrong code very fast. Writing down the goal, the constraints, what's out of scope, and how you'll know it's done is the most valuable thing you can hand it. It's the same "understand before you build" step, it just pays off faster.
+- **Decompose for the tool.** Assistants do best on well bounded pieces with clear inputs and outputs. Finding the seams in a problem is how you get good results from them, the same way it's how you get good results from a team.
+- **Prototype cheaply, then decide.** Trying three approaches used to cost a week. Now it can cost an afternoon. Use that to compare real options instead of arguing about hypothetical ones, then throw away the losers.
+- **Keep the judgment.** The tool can list tradeoffs. Choosing between them, knowing when good enough is good enough, and owning the result are still your job.
+- **Watch for skill fade.** If you hand off every hard problem, you stop getting better at hard problems. Solve some on your own on purpose, especially the ones you're weakest at.
+
 ## Communicate the thinking
 
-Solving the problem in your head isn't enough; the solution has to survive contact with other people. The senior engineers who have outsized impact are usually the ones who can **explain their reasoning clearly**: why this approach, what was considered and rejected, what the tradeoffs are, what they're uncertain about. This is what makes design reviews productive, what lets others build on your work, and what turns a good individual solution into a good team decision. A brilliant solution nobody understands is a liability, because only you can maintain it and only you trust it.
+Solving the problem in your head isn't enough; the solution has to survive contact with other people. The senior engineers who have outsized impact are usually the ones who can **explain their reasoning clearly**: why this approach, what was considered and rejected, what the tradeoffs are, what they're uncertain about. This is what makes design reviews productive, what lets others build on your work, and what turns a good individual solution into a good team decision. A brilliant solution nobody understands is a liability, because only you can maintain it and only you trust it. The same goes for a solution an assistant produced that nobody on the team, including you, can explain.
 
 ## The loop that ties it all together
 
